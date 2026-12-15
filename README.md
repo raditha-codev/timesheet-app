@@ -114,9 +114,14 @@ NODE_ENV=development
 FRONTEND_URL=http://localhost:5173
 JWT_SECRET=your-secure-secret-key-change-this
 JWT_EXPIRES_IN=24h
+LLM_API_KEY=
+LLM_MODEL=gpt-4o-mini
+LLM_BASE_URL=https://api.openai.com/v1
 DATABASE_URL=
 SENDGRID_API_KEY=
 ```
+
+`LLM_API_KEY`, `LLM_MODEL`, and `LLM_BASE_URL` configure the OpenAI-compatible LLM used by the Assistant chat endpoint (`POST /api/chat`) and legacy LLM categorization. Leave `LLM_API_KEY` empty to run with graceful local fallbacks.
 
 In production, `JWT_SECRET`, `DATABASE_URL` and `SENDGRID_API_KEY` must be provided from the hosting platform's secret store; `config/production.js` throws at startup if any of them is missing.
 

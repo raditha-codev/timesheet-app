@@ -12,6 +12,7 @@ import ClientsPage from './pages/ClientsPage';
 import ProjectsPage from './pages/ProjectsPage';
 import WorkEntriesPage from './pages/WorkEntriesPage';
 import ReportsPage from './pages/ReportsPage';
+import AssistantPage from './pages/AssistantPage';
 
 const theme = createTheme({
   palette: {
@@ -55,6 +56,7 @@ const AppContent: React.FC = () => {
                   <Route path="/projects" element={<ProjectsPage />} />
                   <Route path="/work-entries" element={<WorkEntriesPage />} />
                   <Route path="/reports" element={<ReportsPage />} />
+                  <Route path="/assistant" element={<AssistantPage />} />
                   <Route path="/" element={<Navigate to="/dashboard" replace />} />
                   <Route path="*" element={<Navigate to="/dashboard" replace />} />
                 </Routes>

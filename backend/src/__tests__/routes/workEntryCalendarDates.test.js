@@ -87,7 +87,7 @@ describe('work-entry calendar dates with SQLite', () => {
       await run('INSERT INTO work_entries (client_id, user_email, hours, date) VALUES (?, ?, ?, ?)',
         [clientId, userEmail, 1, date]);
     }
-    await run('DELETE FROM schema_migrations WHERE version IN (4, 5, 6)');
+    await run('DELETE FROM schema_migrations WHERE version IN (4, 5, 6, 7)');
     await initializeDatabase();
     await initializeDatabase();
 
@@ -141,7 +141,7 @@ describe('work-entry calendar dates with SQLite', () => {
 
   it('migrates convertible epoch values to text and leaves unconvertible values unchanged', async () => {
     await insertLegacyDates([0, lastMsOfLeapDay, fractionalMs, outOfRange, 'not-a-date']);
-    await run('DELETE FROM schema_migrations WHERE version IN (4, 5, 6)');
+    await run('DELETE FROM schema_migrations WHERE version IN (4, 5, 6, 7)');
     await initializeDatabase();
 
     expect(await storedRows()).toEqual([

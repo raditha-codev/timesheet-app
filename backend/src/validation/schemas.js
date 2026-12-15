@@ -73,6 +73,21 @@ const predictDurationSchema = Joi.object({
   date: calendarDate.optional()
 });
 
+const CATEGORY_TAXONOMY = ['Development', 'Meeting', 'Admin', 'Support', 'Research', 'Other'];
+
+const categorizeRequestSchema = Joi.object({
+  description: Joi.string().trim().max(1000).allow(''),
+  entry_id: Joi.number().integer().positive()
+}).or('description', 'entry_id');
+
+const updateCategorySchema = Joi.object({
+  category: Joi.string().trim().valid(...CATEGORY_TAXONOMY).required()
+});
+
+const chatRequestSchema = Joi.object({
+  message: Joi.string().trim().min(1).max(2000).required()
+});
+
 module.exports = {
   clientSchema,
   workEntrySchema,
@@ -84,5 +99,9 @@ module.exports = {
   PROJECT_STATUSES,
   projectStatusSchema,
   emailSchema,
-  predictDurationSchema
+  predictDurationSchema,
+  CATEGORY_TAXONOMY,
+  categorizeRequestSchema,
+  updateCategorySchema,
+  chatRequestSchema
 };

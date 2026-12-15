@@ -112,3 +112,77 @@ export interface ApiResponse<T> {
   error?: string;
   message?: string;
 }
+
+export type CategoryName =
+  | 'Development'
+  | 'Meeting'
+  | 'Admin'
+  | 'Support'
+  | 'Research'
+  | 'Other';
+
+export const CATEGORY_TAXONOMY: readonly CategoryName[] = [
+  'Development',
+  'Meeting',
+  'Admin',
+  'Support',
+  'Research',
+  'Other',
+];
+
+export interface SearchWorkEntry extends WorkEntry {
+  client_name: string;
+  rank: number;
+}
+
+export interface SearchWorkEntriesResponse {
+  query: string;
+  results: SearchWorkEntry[];
+}
+
+export interface SuggestCategoryRequest {
+  description?: string;
+  entry_id?: number;
+}
+
+export interface SuggestCategoryResponse {
+  category: CategoryName;
+  confidence: number;
+  source: 'rules' | 'classifier';
+  entry_id?: number;
+}
+
+export interface UpdateCategoryResponse {
+  message: string;
+  workEntry: WorkEntry;
+}
+
+export interface ChatToolCall {
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+export interface ChatToolResult {
+  tool: string;
+  args: Record<string, unknown>;
+  data: Record<string, unknown>;
+  columns: string[];
+  rows: Array<Record<string, string | number | null>>;
+}
+
+export interface ChatRequest {
+  message: string;
+}
+
+export interface ChatResponse {
+  answer: string;
+  toolCalls: ChatToolCall[];
+  results: ChatToolResult[];
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  results?: ChatToolResult[];
+}

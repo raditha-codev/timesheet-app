@@ -178,19 +178,20 @@ describe('Database Initialization', () => {
 
       await initializeDatabase();
 
-      expect(db.exec).toHaveBeenCalledTimes(5);
+      expect(db.exec).toHaveBeenCalledTimes(6);
       expect(db.exec.mock.calls[0][0]).toContain('CREATE TABLE IF NOT EXISTS projects');
       expect(db.exec.mock.calls[0][0]).not.toContain('CREATE TABLE IF NOT EXISTS users');
       const inserts = db.run.mock.calls.filter(call => call[0].includes('INSERT INTO schema_migrations'));
       expect(inserts.map(call => call[1])).toEqual([
         [2, 'create_projects'], [3, 'add_client_department_email'], [4, 'normalize_work_entry_dates'],
-        [5, 'share_clients_across_users'], [6, 'add_work_entry_category_summary']
+        [5, 'share_clients_across_users'], [6, 'add_work_entry_category_summary'],
+        [7, 'add_work_entries_fts']
       ]);
     });
 
     test('should skip migrations that are already applied', async () => {
       const db = getDatabase();
-      db.get.mockImplementationOnce((query, params, callback) => callback(null, { version: 6 }));
+      db.get.mockImplementationOnce((query, params, callback) => callback(null, { version: 7 }));
 
       await initializeDatabase();
 
@@ -279,8 +280,9 @@ describe('Database Initialization', () => {
       await initializeDatabase();
 
       expect(db.all).toHaveBeenCalledWith('PRAGMA table_info(work_entries)', [], expect.any(Function));
-      expect(db.exec).toHaveBeenCalledTimes(1);
+      expect(db.exec).toHaveBeenCalledTimes(2);
       expect(db.exec.mock.calls[0][0]).toBe('ALTER TABLE work_entries ADD COLUMN summary TEXT;');
+      expect(db.exec.mock.calls[1][0]).toContain('CREATE VIRTUAL TABLE IF NOT EXISTS work_entries_fts');
     });
 
     test('category/summary migration is a no-op when both columns exist', async () => {
@@ -290,7 +292,8 @@ describe('Database Initialization', () => {
 
       await initializeDatabase();
 
-      expect(db.exec.mock.calls.map(call => call[0])).toEqual(['SELECT 1;']);
+      expect(db.exec.mock.calls[0][0]).toBe('SELECT 1;');
+      expect(db.exec.mock.calls[1][0]).toContain('CREATE VIRTUAL TABLE IF NOT EXISTS work_entries_fts');
     });
 
     test('client sharing migration rebuilds clients without user ownership', async () => {

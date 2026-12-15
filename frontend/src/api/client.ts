@@ -1,5 +1,16 @@
 import axios, { type AxiosInstance, type AxiosResponse } from 'axios';
-import type { CategorizeWorkEntryResponse, CreateProjectRequest, Project, UpdateProjectRequest } from '../types/api';
+import type {
+  CategorizeWorkEntryResponse,
+  CategoryName,
+  ChatResponse,
+  CreateProjectRequest,
+  Project,
+  SearchWorkEntriesResponse,
+  SuggestCategoryRequest,
+  SuggestCategoryResponse,
+  UpdateCategoryResponse,
+  UpdateProjectRequest,
+} from '../types/api';
 
 // Use empty string to make requests relative to the current origin
 // Vite proxy will forward /api requests to the backend
@@ -125,6 +136,26 @@ class ApiClient {
   async categorizeWorkEntry(id: number): Promise<CategorizeWorkEntryResponse> {
     // The backend may wait LLM_TIMEOUT_MS (default 10s) for the model, so allow longer than the default timeout.
     const response = await this.client.post(`/api/work-entries/${id}/categorize`, undefined, { timeout: CATEGORIZE_TIMEOUT_MS });
+    return response.data;
+  }
+
+  async searchWorkEntries(q: string): Promise<SearchWorkEntriesResponse> {
+    const response = await this.client.get('/api/search', { params: { q } });
+    return response.data;
+  }
+
+  async suggestCategory(payload: SuggestCategoryRequest): Promise<SuggestCategoryResponse> {
+    const response = await this.client.post('/api/categorize', payload);
+    return response.data;
+  }
+
+  async updateWorkEntryCategory(id: number, category: CategoryName): Promise<UpdateCategoryResponse> {
+    const response = await this.client.put(`/api/work-entries/${id}/category`, { category });
+    return response.data;
+  }
+
+  async sendChatMessage(message: string): Promise<ChatResponse> {
+    const response = await this.client.post('/api/chat', { message }, { timeout: CATEGORIZE_TIMEOUT_MS });
     return response.data;
   }
 

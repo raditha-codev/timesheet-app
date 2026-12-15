@@ -3,8 +3,9 @@ const rateLimit = require('express-rate-limit');
 const { getDatabase } = require('../database/init');
 const { workEntryDateColumn } = require('../database/workEntryDate');
 const { authenticateUser } = require('../middleware/auth');
-const { workEntrySchema, updateWorkEntrySchema, duplicateWorkEntrySchema } = require('../validation/schemas');
+const { workEntrySchema, updateWorkEntrySchema, duplicateWorkEntrySchema, updateCategorySchema } = require('../validation/schemas');
 const { categorizeEntry } = require('../services/llmCategorizer');
+const { invalidateUserCache } = require('../services/categorizer');
 
 const router = express.Router();
 
@@ -475,6 +476,10 @@ router.put('/:id', (req, res, next) => {
               return res.status(400).json({ error: 'Client is archived' });
             }
 
+            if (value.description !== undefined) {
+              invalidateUserCache(req.userEmail);
+            }
+
             // Return updated work entry with client name
             db.get(
               `SELECT we.id, we.client_id, we.hours, we.description, ${workEntryDateColumn},
@@ -538,7 +543,60 @@ router.delete('/:id', (req, res) => {
             return res.status(500).json({ error: 'Failed to delete work entry' });
           }
           
+          invalidateUserCache(req.userEmail);
           res.json({ message: 'Work entry deleted successfully' });
+        }
+      );
+    }
+  );
+});
+
+// Accept or override a work entry's category (feeds per-user Naive Bayes classifier)
+router.put('/:id/category', (req, res, next) => {
+  const workEntryId = Number.parseInt(req.params.id, 10);
+  if (Number.isNaN(workEntryId)) {
+    return res.status(400).json({ error: 'Invalid work entry ID' });
+  }
+
+  const { error, value } = updateCategorySchema.validate(req.body);
+  if (error) {
+    return next(error);
+  }
+
+  const db = getDatabase();
+  db.run(
+    `UPDATE work_entries
+     SET category = ?, updated_at = CURRENT_TIMESTAMP
+     WHERE id = ? AND user_email = ?`,
+    [value.category, workEntryId, req.userEmail],
+    function(err) {
+      if (err) {
+        console.error('Database error:', err);
+        return res.status(500).json({ error: 'Failed to update category' });
+      }
+
+      if (this.changes === 0) {
+        return res.status(404).json({ error: 'Work entry not found' });
+      }
+
+      invalidateUserCache(req.userEmail);
+
+      db.get(
+        `SELECT ${workEntryColumns}
+         FROM work_entries we
+         JOIN clients c ON we.client_id = c.id
+         WHERE we.id = ? AND we.user_email = ?`,
+        [workEntryId, req.userEmail],
+        (getErr, row) => {
+          if (getErr) {
+            console.error('Database error:', getErr);
+            return res.status(500).json({ error: 'Category updated but failed to retrieve work entry' });
+          }
+
+          return res.json({
+            message: 'Category updated successfully',
+            workEntry: row
+          });
         }
       );
     }
