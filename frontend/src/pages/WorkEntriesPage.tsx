@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Box,
   Typography,
@@ -71,11 +71,20 @@ const WorkEntriesPage: React.FC = () => {
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [pendingSuggestion, setPendingSuggestion] = useState<{
     entryId: number;
     suggestion: SuggestCategoryResponse;
     overrideCategory: CategoryName;
   } | null>(null);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    const timer = window.setTimeout(() => {
+      setDebouncedSearchQuery(trimmed);
+    }, trimmed ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
   const queryClient = useQueryClient();
 
@@ -84,8 +93,8 @@ const WorkEntriesPage: React.FC = () => {
     queryFn: () => apiClient.getWorkEntries(),
   });
 
-  const isSearching = searchQuery.trim().length > 0;
-  const { data: searchData, isFetching: searchFetching } = useSearchWorkEntries(searchQuery);
+  const isSearching = debouncedSearchQuery.length > 0;
+  const { data: searchData, isFetching: searchFetching } = useSearchWorkEntries(debouncedSearchQuery);
 
   const suggestCategoryMutation = useSuggestCategory();
   const updateCategoryMutation = useUpdateWorkEntryCategory();
