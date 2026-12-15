@@ -142,44 +142,45 @@ function clampLimit(value) {
   return Math.min(Math.max(num, 1), MAX_LIMIT);
 }
 
-function collectMatchingClientGroup(clients, matchedClient) {
-  const targetName = matchedClient.name.trim().toLowerCase();
-  const group = clients.filter((c) => c.name.trim().toLowerCase() === targetName);
-  return {
-    ...matchedClient,
-    ids: group.map((c) => c.id)
-  };
-}
-
 /**
  * Fuzzy-matches a client name against the shared clients table without interpolating SQL.
- * Returns the matched client plus all client IDs sharing that normalized name.
+ * When multiple clients share a name, prefers a client the current user has logged entries against.
  */
-async function resolveClientByName(db, clientName) {
+async function resolveClientByName(db, clientName, userEmail) {
   if (typeof clientName !== 'string' || !clientName.trim()) {
     return null;
   }
 
   const needle = clientName.trim().toLowerCase();
-  const clients = await dbAll(db, 'SELECT id, name, department FROM clients ORDER BY id ASC');
+  const clients = await dbAll(
+    db,
+    `SELECT c.id, c.name, c.department,
+            EXISTS(
+              SELECT 1 FROM work_entries we
+              WHERE we.client_id = c.id AND we.user_email = ?
+            ) AS has_entries
+     FROM clients c
+     ORDER BY has_entries DESC, c.id ASC`,
+    [userEmail]
+  );
   if (clients.length === 0) {
     return null;
   }
 
-  // 1. Exact case-insensitive match
+  // 1. Exact case-insensitive match (prefers clients with user's entries due to ORDER BY)
   const exact = clients.find((c) => c.name.trim().toLowerCase() === needle);
   if (exact) {
-    return collectMatchingClientGroup(clients, exact);
+    return exact;
   }
 
-  // 2. Substring match (prefer shortest client name containing needle, or needle containing client name)
+  // 2. Substring match (prefer shortest client name, breaking ties by user's entries then id)
   const substringMatches = clients.filter((c) => {
     const lower = c.name.trim().toLowerCase();
     return lower.includes(needle) || needle.includes(lower);
   });
   if (substringMatches.length > 0) {
-    substringMatches.sort((a, b) => a.name.length - b.name.length);
-    return collectMatchingClientGroup(clients, substringMatches[0]);
+    substringMatches.sort((a, b) => (a.name.length - b.name.length) || (b.has_entries - a.has_entries) || (a.id - b.id));
+    return substringMatches[0];
   }
 
   // 3. Jaro-Winkler fuzzy match
@@ -193,7 +194,7 @@ async function resolveClientByName(db, clientName) {
     }
   }
 
-  return bestScore >= 0.75 ? collectMatchingClientGroup(clients, best) : null;
+  return bestScore >= 0.75 ? best : null;
 }
 
 async function execAggregateHours(db, userEmail, args = {}) {
@@ -202,7 +203,7 @@ async function execAggregateHours(db, userEmail, args = {}) {
   let resolvedClient = null;
 
   if (typeof args.client_name === 'string' && args.client_name.trim()) {
-    resolvedClient = await resolveClientByName(db, args.client_name);
+    resolvedClient = await resolveClientByName(db, args.client_name, userEmail);
     if (!resolvedClient) {
       return {
         tool: 'aggregate_hours',
@@ -224,9 +225,8 @@ async function execAggregateHours(db, userEmail, args = {}) {
   const params = [userEmail];
 
   if (resolvedClient) {
-    const placeholders = resolvedClient.ids.map(() => '?').join(', ');
-    conditions.push(`we.client_id IN (${placeholders})`);
-    params.push(...resolvedClient.ids);
+    conditions.push('we.client_id = ?');
+    params.push(resolvedClient.id);
   }
   if (dateFrom) {
     conditions.push('we.date >= ?');
@@ -290,7 +290,7 @@ async function execListEntries(db, userEmail, args = {}) {
   let resolvedClient = null;
 
   if (typeof args.client_name === 'string' && args.client_name.trim()) {
-    resolvedClient = await resolveClientByName(db, args.client_name);
+    resolvedClient = await resolveClientByName(db, args.client_name, userEmail);
     if (!resolvedClient) {
       return {
         tool: 'list_entries',
@@ -306,9 +306,8 @@ async function execListEntries(db, userEmail, args = {}) {
   const params = [userEmail];
 
   if (resolvedClient) {
-    const placeholders = resolvedClient.ids.map(() => '?').join(', ');
-    conditions.push(`we.client_id IN (${placeholders})`);
-    params.push(...resolvedClient.ids);
+    conditions.push('we.client_id = ?');
+    params.push(resolvedClient.id);
   }
   if (dateFrom) {
     conditions.push('we.date >= ?');
@@ -364,7 +363,7 @@ async function execListEntries(db, userEmail, args = {}) {
 
 async function execClientSummary(db, userEmail, args = {}) {
   const requestedName = typeof args.client_name === 'string' ? args.client_name.trim() : '';
-  const resolvedClient = await resolveClientByName(db, requestedName);
+  const resolvedClient = await resolveClientByName(db, requestedName, userEmail);
 
   if (!resolvedClient) {
     return {
@@ -384,9 +383,6 @@ async function execClientSummary(db, userEmail, args = {}) {
     };
   }
 
-  const clientPlaceholders = resolvedClient.ids.map(() => '?').join(', ');
-  const clientParams = [userEmail, ...resolvedClient.ids];
-
   const totals = await dbGet(
     db,
     `SELECT ROUND(COALESCE(SUM(we.hours), 0), 2) AS total_hours,
@@ -394,8 +390,8 @@ async function execClientSummary(db, userEmail, args = {}) {
             MIN(we.date) AS first_date,
             MAX(we.date) AS last_date
      FROM work_entries we
-     WHERE we.user_email = ? AND we.client_id IN (${clientPlaceholders})`,
-    clientParams
+     WHERE we.user_email = ? AND we.client_id = ?`,
+    [userEmail, resolvedClient.id]
   );
 
   const rawByCategory = await dbAll(
@@ -404,10 +400,10 @@ async function execClientSummary(db, userEmail, args = {}) {
             ROUND(COALESCE(SUM(we.hours), 0), 2) AS total_hours,
             COUNT(we.id) AS entry_count
      FROM work_entries we
-     WHERE we.user_email = ? AND we.client_id IN (${clientPlaceholders})
+     WHERE we.user_email = ? AND we.client_id = ?
      GROUP BY LOWER(COALESCE(NULLIF(TRIM(we.category), ''), 'uncategorized'))
      ORDER BY total_hours DESC, category_key ASC`,
-    clientParams
+    [userEmail, resolvedClient.id]
   );
 
   const byCategory = rawByCategory.map((row) => ({
