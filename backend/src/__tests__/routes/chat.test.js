@@ -264,4 +264,94 @@ describe('Privacy-Preserving Chat Agent & POST /api/chat', () => {
       }
     }
   });
+
+  it('supports date filters, category filters, fuzzy client matching, and missing-client fallbacks', async () => {
+    const mockClient = makeMockOpenAIClient({
+      choices: [
+        {
+          message: {
+            role: 'assistant',
+            tool_calls: [
+              {
+                id: 'f1',
+                type: 'function',
+                function: {
+                  name: 'aggregate_hours',
+                  arguments: JSON.stringify({
+                    client_name: 'Acme Corporation',
+                    date_from: '2026-03-01',
+                    date_to: '2026-03-31'
+                  })
+                }
+              },
+              {
+                id: 'f2',
+                type: 'function',
+                function: {
+                  name: 'aggregate_hours',
+                  arguments: JSON.stringify({
+                    client_name: 'TotallyUnknownCorpXYZ',
+                    date_from: '2026-02-30',
+                    date_to: 'bad-date'
+                  })
+                }
+              },
+              {
+                id: 'f3',
+                type: 'function',
+                function: {
+                  name: 'list_entries',
+                  arguments: JSON.stringify({
+                    client_name: 'Acme Corporaton',
+                    date_from: '2026-03-01',
+                    date_to: '2026-03-31',
+                    category: 'Research',
+                    limit: 5
+                  })
+                }
+              },
+              {
+                id: 'f4',
+                type: 'function',
+                function: {
+                  name: 'list_entries',
+                  arguments: JSON.stringify({ client_name: 'TotallyUnknownCorpXYZ' })
+                }
+              },
+              {
+                id: 'f5',
+                type: 'function',
+                function: {
+                  name: 'client_summary',
+                  arguments: JSON.stringify({ client_name: 'TotallyUnknownCorpXYZ' })
+                }
+              }
+            ]
+          }
+        }
+      ]
+    });
+
+    const db = getDatabase();
+    const res = await runAgent(db, userA, 'Run detailed filters', { client: mockClient });
+
+    expect(res.results).toHaveLength(5);
+    expect(res.results[0].data.totalHours).toBe(5.5);
+    expect(res.results[1].data.clientFound).toBe(false);
+    expect(res.results[2].data.entries).toHaveLength(1);
+    expect(res.results[2].data.clientName).toBe('Acme Corporation');
+    expect(res.results[3].data.clientFound).toBe(false);
+    expect(res.results[4].data.clientFound).toBe(false);
+    expect(res.answer).toContain('No client matching');
+  });
+
+  it('handles direct assistant text responses without tool calls', async () => {
+    const db = getDatabase();
+    const textClient = makeMockOpenAIClient({
+      choices: [{ message: { role: 'assistant', content: 'Please specify a client or date range.' } }]
+    });
+    const res = await runAgent(db, userA, 'What can you do?', { client: textClient });
+    expect(res.answer).toBe('Please specify a client or date range.');
+    expect(res.results).toEqual([]);
+  });
 });
