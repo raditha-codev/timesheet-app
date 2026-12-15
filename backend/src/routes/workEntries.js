@@ -360,6 +360,7 @@ router.post('/:id/categorize', categorizeLimiter, (req, res, next) => {
                 );
               }
 
+              invalidateUserCache(req.userEmail);
               sendEntry(false);
             }
           );
