@@ -15,8 +15,9 @@ function sanitizeFtsQuery(rawQuery) {
   }
 
   const tokens = rawQuery
+    .normalize('NFC')
     .trim()
-    .match(/[\p{L}\p{N}_]+/gu);
+    .match(/[\p{L}\p{M}\p{N}_]+/gu);
 
   if (!tokens || tokens.length === 0) {
     return null;
