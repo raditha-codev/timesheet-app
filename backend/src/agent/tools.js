@@ -398,17 +398,23 @@ async function execClientSummary(db, userEmail, args = {}) {
     clientParams
   );
 
-  const byCategory = await dbAll(
+  const rawByCategory = await dbAll(
     db,
-    `SELECT COALESCE(NULLIF(TRIM(we.category), ''), 'Uncategorized') AS category,
+    `SELECT LOWER(COALESCE(NULLIF(TRIM(we.category), ''), 'uncategorized')) AS category_key,
             ROUND(COALESCE(SUM(we.hours), 0), 2) AS total_hours,
             COUNT(we.id) AS entry_count
      FROM work_entries we
      WHERE we.user_email = ? AND we.client_id IN (${clientPlaceholders})
-     GROUP BY COALESCE(NULLIF(TRIM(we.category), ''), 'Uncategorized')
-     ORDER BY total_hours DESC, category ASC`,
+     GROUP BY LOWER(COALESCE(NULLIF(TRIM(we.category), ''), 'uncategorized'))
+     ORDER BY total_hours DESC, category_key ASC`,
     clientParams
   );
+
+  const byCategory = rawByCategory.map((row) => ({
+    category: row.category_key.charAt(0).toUpperCase() + row.category_key.slice(1),
+    total_hours: row.total_hours,
+    entry_count: row.entry_count
+  }));
 
   return {
     tool: 'client_summary',
