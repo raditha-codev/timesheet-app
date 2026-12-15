@@ -85,7 +85,8 @@ const updateCategorySchema = Joi.object({
 });
 
 const chatRequestSchema = Joi.object({
-  message: Joi.string().trim().min(1).max(2000).required()
+  message: Joi.string().trim().min(1).max(2000).required(),
+  client_date: calendarDate.optional()
 });
 
 module.exports = {

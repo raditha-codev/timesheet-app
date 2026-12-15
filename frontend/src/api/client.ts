@@ -155,7 +155,9 @@ class ApiClient {
   }
 
   async sendChatMessage(message: string): Promise<ChatResponse> {
-    const response = await this.client.post('/api/chat', { message }, { timeout: CATEGORIZE_TIMEOUT_MS });
+    const now = new Date();
+    const client_date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const response = await this.client.post('/api/chat', { message, client_date }, { timeout: CATEGORIZE_TIMEOUT_MS });
     return response.data;
   }
 

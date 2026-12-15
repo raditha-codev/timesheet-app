@@ -16,7 +16,9 @@ router.post('/', async (req, res, next) => {
 
   try {
     const db = getDatabase();
-    const response = await runAgent(db, req.userEmail, value.message);
+    const response = await runAgent(db, req.userEmail, value.message, {
+      today: value.client_date
+    });
     return res.json(response);
   } catch (err) {
     console.error('Chat route error:', err);
