@@ -106,6 +106,7 @@ const WorkEntriesPage: React.FC = () => {
       apiClient.createWorkEntry(entryData),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workEntries'] });
+      void queryClient.invalidateQueries({ queryKey: ['searchWorkEntries'] });
       handleClose();
     },
     onError: (err: unknown) => {
@@ -119,6 +120,7 @@ const WorkEntriesPage: React.FC = () => {
       apiClient.updateWorkEntry(id, data),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workEntries'] });
+      void queryClient.invalidateQueries({ queryKey: ['searchWorkEntries'] });
       handleClose();
     },
     onError: (err: unknown) => {
@@ -131,6 +133,7 @@ const WorkEntriesPage: React.FC = () => {
     mutationFn: (id: number) => apiClient.deleteWorkEntry(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workEntries'] });
+      void queryClient.invalidateQueries({ queryKey: ['searchWorkEntries'] });
     },
     onError: (err: unknown) => {
       const error = err as { response?: { data?: { error?: string } } };
@@ -142,6 +145,7 @@ const WorkEntriesPage: React.FC = () => {
     mutationFn: (id: number) => apiClient.categorizeWorkEntry(id),
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ['workEntries'] });
+      void queryClient.invalidateQueries({ queryKey: ['searchWorkEntries'] });
       // Blank entries never call the LLM, so a fallback for them says nothing about its availability.
       const llmWasCalled = Boolean(result.workEntry.description?.trim());
       if (result.source === 'fallback' && result.keptExisting && llmWasCalled) {
