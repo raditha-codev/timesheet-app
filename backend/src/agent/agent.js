@@ -138,7 +138,6 @@ async function runAgent(db, userEmail, message, options = {}) {
   try {
     completion = await client.chat.completions.create({
       model: config.model,
-      temperature: 0,
       messages: [
         { role: 'system', content: `${SYSTEM_PROMPT} Today is ${today}.` },
         { role: 'user', content: message }
