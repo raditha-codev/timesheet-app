@@ -142,8 +142,18 @@ function clampLimit(value) {
   return Math.min(Math.max(num, 1), MAX_LIMIT);
 }
 
+function collectMatchingClientGroup(clients, matchedClient) {
+  const targetName = matchedClient.name.trim().toLowerCase();
+  const group = clients.filter((c) => c.name.trim().toLowerCase() === targetName);
+  return {
+    ...matchedClient,
+    ids: group.map((c) => c.id)
+  };
+}
+
 /**
  * Fuzzy-matches a client name against the shared clients table without interpolating SQL.
+ * Returns the matched client plus all client IDs sharing that normalized name.
  */
 async function resolveClientByName(db, clientName) {
   if (typeof clientName !== 'string' || !clientName.trim()) {
@@ -159,7 +169,7 @@ async function resolveClientByName(db, clientName) {
   // 1. Exact case-insensitive match
   const exact = clients.find((c) => c.name.trim().toLowerCase() === needle);
   if (exact) {
-    return exact;
+    return collectMatchingClientGroup(clients, exact);
   }
 
   // 2. Substring match (prefer shortest client name containing needle, or needle containing client name)
@@ -169,7 +179,7 @@ async function resolveClientByName(db, clientName) {
   });
   if (substringMatches.length > 0) {
     substringMatches.sort((a, b) => a.name.length - b.name.length);
-    return substringMatches[0];
+    return collectMatchingClientGroup(clients, substringMatches[0]);
   }
 
   // 3. Jaro-Winkler fuzzy match
@@ -183,7 +193,7 @@ async function resolveClientByName(db, clientName) {
     }
   }
 
-  return bestScore >= 0.75 ? best : null;
+  return bestScore >= 0.75 ? collectMatchingClientGroup(clients, best) : null;
 }
 
 async function execAggregateHours(db, userEmail, args = {}) {
@@ -214,8 +224,9 @@ async function execAggregateHours(db, userEmail, args = {}) {
   const params = [userEmail];
 
   if (resolvedClient) {
-    conditions.push('we.client_id = ?');
-    params.push(resolvedClient.id);
+    const placeholders = resolvedClient.ids.map(() => '?').join(', ');
+    conditions.push(`we.client_id IN (${placeholders})`);
+    params.push(...resolvedClient.ids);
   }
   if (dateFrom) {
     conditions.push('we.date >= ?');
@@ -295,8 +306,9 @@ async function execListEntries(db, userEmail, args = {}) {
   const params = [userEmail];
 
   if (resolvedClient) {
-    conditions.push('we.client_id = ?');
-    params.push(resolvedClient.id);
+    const placeholders = resolvedClient.ids.map(() => '?').join(', ');
+    conditions.push(`we.client_id IN (${placeholders})`);
+    params.push(...resolvedClient.ids);
   }
   if (dateFrom) {
     conditions.push('we.date >= ?');
@@ -372,6 +384,9 @@ async function execClientSummary(db, userEmail, args = {}) {
     };
   }
 
+  const clientPlaceholders = resolvedClient.ids.map(() => '?').join(', ');
+  const clientParams = [userEmail, ...resolvedClient.ids];
+
   const totals = await dbGet(
     db,
     `SELECT ROUND(COALESCE(SUM(we.hours), 0), 2) AS total_hours,
@@ -379,8 +394,8 @@ async function execClientSummary(db, userEmail, args = {}) {
             MIN(we.date) AS first_date,
             MAX(we.date) AS last_date
      FROM work_entries we
-     WHERE we.user_email = ? AND we.client_id = ?`,
-    [userEmail, resolvedClient.id]
+     WHERE we.user_email = ? AND we.client_id IN (${clientPlaceholders})`,
+    clientParams
   );
 
   const byCategory = await dbAll(
@@ -389,10 +404,10 @@ async function execClientSummary(db, userEmail, args = {}) {
             ROUND(COALESCE(SUM(we.hours), 0), 2) AS total_hours,
             COUNT(we.id) AS entry_count
      FROM work_entries we
-     WHERE we.user_email = ? AND we.client_id = ?
+     WHERE we.user_email = ? AND we.client_id IN (${clientPlaceholders})
      GROUP BY COALESCE(NULLIF(TRIM(we.category), ''), 'Uncategorized')
      ORDER BY total_hours DESC, category ASC`,
-    [userEmail, resolvedClient.id]
+    clientParams
   );
 
   return {
