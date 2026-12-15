@@ -22,6 +22,7 @@ import {
   Assignment as AssignmentIcon,
   Assessment as AssessmentIcon,
   Folder as FolderIcon,
+  SmartToy as AssistantIcon,
   Logout as LogoutIcon,
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -49,6 +50,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     { text: 'Projects', icon: <FolderIcon />, path: '/projects' },
     { text: 'Work Entries', icon: <AssignmentIcon />, path: '/work-entries' },
     { text: 'Reports', icon: <AssessmentIcon />, path: '/reports' },
+    { text: 'Assistant', icon: <AssistantIcon />, path: '/assistant' },
   ];
 
   const drawer = (

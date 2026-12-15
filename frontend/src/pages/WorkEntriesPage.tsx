@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Box,
   Typography,
@@ -23,12 +23,19 @@ import {
   Select,
   MenuItem,
   Chip,
+  InputAdornment,
+  Stack,
+  Tooltip,
 } from '@mui/material';
 import {
   Add as AddIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
   AutoAwesome as CategorizeIcon,
+  Search as SearchIcon,
+  Close as CloseIcon,
+  LocalOffer as AutoCategorizeIcon,
+  Check as CheckIcon,
 } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
@@ -37,7 +44,14 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { format, isValid, parseISO } from 'date-fns';
 import apiClient from '../api/client';
 import { useClients } from '../hooks/useClients';
-import { type WorkEntry } from '../types/api';
+import { useSearchWorkEntries } from '../hooks/useSearchWorkEntries';
+import { useSuggestCategory, useUpdateWorkEntryCategory } from '../hooks/useCategorize';
+import {
+  CATEGORY_TAXONOMY,
+  type CategoryName,
+  type SuggestCategoryResponse,
+  type WorkEntry,
+} from '../types/api';
 
 const WorkEntriesPage: React.FC = () => {
   const [open, setOpen] = useState(false);
@@ -56,6 +70,21 @@ const WorkEntriesPage: React.FC = () => {
   });
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+  const [pendingSuggestion, setPendingSuggestion] = useState<{
+    entryId: number;
+    suggestion: SuggestCategoryResponse;
+    overrideCategory: CategoryName;
+  } | null>(null);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    const timer = window.setTimeout(() => {
+      setDebouncedSearchQuery(trimmed);
+    }, trimmed ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
   const queryClient = useQueryClient();
 
@@ -64,6 +93,12 @@ const WorkEntriesPage: React.FC = () => {
     queryFn: () => apiClient.getWorkEntries(),
   });
 
+  const isSearching = debouncedSearchQuery.length > 0;
+  const { data: searchData, isFetching: searchFetching } = useSearchWorkEntries(debouncedSearchQuery);
+
+  const suggestCategoryMutation = useSuggestCategory();
+  const updateCategoryMutation = useUpdateWorkEntryCategory();
+
   const { data: clientsData, isLoading: clientsLoading } = useClients();
 
   const createMutation = useMutation({
@@ -71,6 +106,7 @@ const WorkEntriesPage: React.FC = () => {
       apiClient.createWorkEntry(entryData),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workEntries'] });
+      void queryClient.invalidateQueries({ queryKey: ['searchWorkEntries'] });
       handleClose();
     },
     onError: (err: unknown) => {
@@ -84,6 +120,7 @@ const WorkEntriesPage: React.FC = () => {
       apiClient.updateWorkEntry(id, data),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workEntries'] });
+      void queryClient.invalidateQueries({ queryKey: ['searchWorkEntries'] });
       handleClose();
     },
     onError: (err: unknown) => {
@@ -96,6 +133,7 @@ const WorkEntriesPage: React.FC = () => {
     mutationFn: (id: number) => apiClient.deleteWorkEntry(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workEntries'] });
+      void queryClient.invalidateQueries({ queryKey: ['searchWorkEntries'] });
     },
     onError: (err: unknown) => {
       const error = err as { response?: { data?: { error?: string } } };
@@ -107,6 +145,7 @@ const WorkEntriesPage: React.FC = () => {
     mutationFn: (id: number) => apiClient.categorizeWorkEntry(id),
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ['workEntries'] });
+      void queryClient.invalidateQueries({ queryKey: ['searchWorkEntries'] });
       // Blank entries never call the LLM, so a fallback for them says nothing about its availability.
       const llmWasCalled = Boolean(result.workEntry.description?.trim());
       if (result.source === 'fallback' && result.keptExisting && llmWasCalled) {
@@ -119,10 +158,51 @@ const WorkEntriesPage: React.FC = () => {
     },
   });
 
-  const workEntries = workEntriesData?.workEntries || [];
+  const allWorkEntries = workEntriesData?.workEntries || [];
+  const workEntries: WorkEntry[] = isSearching
+    ? (searchData?.results || [])
+    : allWorkEntries;
   const clients = clientsData?.clients || [];
   const normalizedClientNames = clients.map((client) => client.name.replace(/\s+/g, ' ').trim());
   const hasDuplicateClientNames = new Set(normalizedClientNames).size !== clients.length;
+
+  const handleAutoCategorize = (entry: WorkEntry) => {
+    setError('');
+    setInfo('');
+    suggestCategoryMutation.mutate(
+      { entry_id: entry.id },
+      {
+        onSuccess: (suggestion) => {
+          setPendingSuggestion({
+            entryId: entry.id,
+            suggestion,
+            overrideCategory: suggestion.category,
+          });
+        },
+        onError: (err: unknown) => {
+          const apiErr = err as { response?: { data?: { error?: string } } };
+          setError(apiErr.response?.data?.error || 'Failed to suggest category');
+        },
+      }
+    );
+  };
+
+  const handleApplyCategory = (entryId: number, category: CategoryName) => {
+    setError('');
+    updateCategoryMutation.mutate(
+      { id: entryId, category },
+      {
+        onSuccess: () => {
+          setPendingSuggestion(null);
+          setInfo(`Category set to ${category}.`);
+        },
+        onError: (err: unknown) => {
+          const apiErr = err as { response?: { data?: { error?: string } } };
+          setError(apiErr.response?.data?.error || 'Failed to update category');
+        },
+      }
+    );
+  };
 
   const handleOpen = (entry?: WorkEntry) => {
     setDateEdited(false);
@@ -249,7 +329,7 @@ const WorkEntriesPage: React.FC = () => {
           </Alert>
         )}
 
-        {clients.length === 0 && workEntries.length === 0 ? (
+        {clients.length === 0 && allWorkEntries.length === 0 ? (
           <Paper sx={{ p: 3, textAlign: 'center' }}>
             <Typography color="text.secondary" sx={{ mb: 2 }}>
               You need to create at least one client before adding work entries.
@@ -259,7 +339,129 @@ const WorkEntriesPage: React.FC = () => {
             </Button>
           </Paper>
         ) : (
-          <Paper>
+          <>
+            <Paper sx={{ p: 2, mb: 2 }}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="center">
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="Search work entries"
+                  placeholder="Search descriptions (full-text BM25 ranked)..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  slotProps={{
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <SearchIcon fontSize="small" />
+                        </InputAdornment>
+                      ),
+                      endAdornment: searchQuery ? (
+                        <InputAdornment position="end">
+                          {searchFetching ? (
+                            <CircularProgress size={16} />
+                          ) : (
+                            <IconButton
+                              size="small"
+                              aria-label="Clear search"
+                              onClick={() => setSearchQuery('')}
+                            >
+                              <CloseIcon fontSize="small" />
+                            </IconButton>
+                          )}
+                        </InputAdornment>
+                      ) : undefined,
+                    },
+                  }}
+                />
+                {isSearching && (
+                  <Chip
+                    label={`${workEntries.length} ranked ${workEntries.length === 1 ? 'match' : 'matches'}`}
+                    color="primary"
+                    variant="outlined"
+                    size="small"
+                  />
+                )}
+              </Stack>
+            </Paper>
+
+            {pendingSuggestion && (
+              <Paper sx={{ p: 2, mb: 2, border: 1, borderColor: 'primary.light' }}>
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={2}
+                  alignItems={{ xs: 'stretch', sm: 'center' }}
+                  justifyContent="space-between"
+                >
+                  <Box>
+                    <Typography variant="subtitle2">
+                      Suggested category: <strong>{pendingSuggestion.suggestion.category}</strong>{' '}
+                      ({Math.round(pendingSuggestion.suggestion.confidence * 100)}% confidence,{' '}
+                      {pendingSuggestion.suggestion.source})
+                    </Typography>
+                  </Box>
+                  <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                    <Button
+                      size="small"
+                      variant="contained"
+                      startIcon={<CheckIcon />}
+                      disabled={updateCategoryMutation.isPending}
+                      onClick={() =>
+                        handleApplyCategory(
+                          pendingSuggestion.entryId,
+                          pendingSuggestion.suggestion.category
+                        )
+                      }
+                    >
+                      Accept
+                    </Button>
+                    <FormControl size="small" sx={{ minWidth: 140 }}>
+                      <InputLabel id="override-category-label">Override</InputLabel>
+                      <Select
+                        labelId="override-category-label"
+                        label="Override"
+                        value={pendingSuggestion.overrideCategory}
+                        onChange={(e) =>
+                          setPendingSuggestion({
+                            ...pendingSuggestion,
+                            overrideCategory: e.target.value as CategoryName,
+                          })
+                        }
+                        disabled={updateCategoryMutation.isPending}
+                      >
+                        {CATEGORY_TAXONOMY.map((cat) => (
+                          <MenuItem key={cat} value={cat}>
+                            {cat}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      disabled={updateCategoryMutation.isPending}
+                      onClick={() =>
+                        handleApplyCategory(
+                          pendingSuggestion.entryId,
+                          pendingSuggestion.overrideCategory
+                        )
+                      }
+                    >
+                      Save
+                    </Button>
+                    <IconButton
+                      size="small"
+                      aria-label="Dismiss suggestion"
+                      onClick={() => setPendingSuggestion(null)}
+                    >
+                      <CloseIcon fontSize="small" />
+                    </IconButton>
+                  </Stack>
+                </Stack>
+              </Paper>
+            )}
+
+            <Paper>
             <TableContainer>
               <Table>
                 <TableHead>
@@ -310,6 +512,22 @@ const WorkEntriesPage: React.FC = () => {
                           )}
                         </TableCell>
                         <TableCell align="right">
+                          <Tooltip title="Auto-categorize (suggest with accept/override)">
+                            <span>
+                              <IconButton
+                                onClick={() => handleAutoCategorize(entry)}
+                                color="info"
+                                size="small"
+                                aria-label="Auto-categorize work entry"
+                                disabled={
+                                  suggestCategoryMutation.isPending &&
+                                  suggestCategoryMutation.variables?.entry_id === entry.id
+                                }
+                              >
+                                <AutoCategorizeIcon />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
                           <IconButton
                             onClick={() => {
                               setError('');
@@ -346,7 +564,9 @@ const WorkEntriesPage: React.FC = () => {
                     <TableRow>
                       <TableCell colSpan={5} align="center">
                         <Typography color="text.secondary" sx={{ py: 3 }}>
-                          No work entries found. Add your first work entry to get started.
+                          {isSearching
+                            ? `No work entries matched "${searchQuery.trim()}".`
+                            : 'No work entries found. Add your first work entry to get started.'}
                         </Typography>
                       </TableCell>
                     </TableRow>
@@ -355,6 +575,7 @@ const WorkEntriesPage: React.FC = () => {
               </Table>
             </TableContainer>
           </Paper>
+          </>
         )}
 
         <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>

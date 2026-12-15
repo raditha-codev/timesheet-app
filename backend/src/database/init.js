@@ -3,6 +3,7 @@ const path = require('path');
 const normalizeWorkEntryDates = require('./normalizeWorkEntryDates');
 const shareClients = require('./shareClients');
 const addWorkEntryCategorization = require('./addWorkEntryCategorization');
+const addWorkEntriesFts = require('./addWorkEntriesFts');
 
 let db = null;
 let isClosing = false;
@@ -99,7 +100,8 @@ const migrations = [
   },
   normalizeWorkEntryDates,
   shareClients,
-  addWorkEntryCategorization
+  addWorkEntryCategorization,
+  addWorkEntriesFts
 ];
 
 function run(database, sql, params = []) {

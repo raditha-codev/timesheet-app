@@ -11,6 +11,9 @@ const workEntryRoutes = require('./routes/workEntries');
 const reportRoutes = require('./routes/reports');
 const projectRoutes = require('./routes/projects');
 const predictDurationRoutes = require('./routes/predictDuration');
+const searchRoutes = require('./routes/search');
+const categorizeRoutes = require('./routes/categorize');
+const chatRoutes = require('./routes/chat');
 
 const { initializeDatabase } = require('./database/init');
 const { errorHandler } = require('./middleware/errorHandler');
@@ -62,6 +65,9 @@ app.use('/api/work-entries', workEntryRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/projects', projectRoutes);
 app.use('/api/predict-duration', predictDurationRoutes);
+app.use('/api/search', searchRoutes);
+app.use('/api/categorize', categorizeRoutes);
+app.use('/api/chat', chatRoutes);
 
 // Error handling
 app.use(errorHandler);
