@@ -11,6 +11,10 @@ Breaking changes are marked **BREAKING**; upgrade steps are in [MIGRATION.md](MI
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING** `DELETE /api/clients` now returns `removedCount` instead of `archivedCount`. Update API consumers accordingly (see [MIGRATION.md](MIGRATION.md)).
+
 ## [1.0.0] - 2026-12-06
 
 ### Added

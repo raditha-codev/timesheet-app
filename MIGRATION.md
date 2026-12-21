@@ -23,7 +23,7 @@ Clients are now shared by every user. Work entries and projects are still privat
 | `GET /api/clients/:id` | `404` for other users' clients | Any client, including archived (`archived_at` set) |
 | `PUT /api/clients/:id` | Owner only | Any user |
 | `DELETE /api/clients/:id` | Deletes the client and cascades to its work entries and projects | Sets `archived_at`; work entries, projects and reports are kept |
-| `DELETE /api/clients` | Deletes the caller's clients; returns `deletedCount` | Archives **all active clients for every user**; returns `archivedCount` |
+| `DELETE /api/clients` | Deletes the caller's clients; returns `deletedCount` | Archives **all active clients for every user**; returns `removedCount` |
 | `POST /api/clients/:id/restore` | n/a | Clears `archived_at` |
 
 Client objects gain an `archived_at` field (`null` when active) and no longer expose `user_email`.
@@ -32,7 +32,7 @@ Creating a work entry or project for an archived client, or moving one to an arc
 
 To update a consumer:
 
-- Read `archivedCount` instead of `deletedCount` from bulk delete responses.
+- Read `removedCount` instead of `archivedCount`/`deletedCount` from bulk delete responses.
 - If you relied on delete removing work entries, delete those entries explicitly with `DELETE /api/work-entries/:id`.
 - Don't call `DELETE /api/clients` as a per-user cleanup; it now affects everyone.
 - Pass `includeArchived=true` wherever archived clients must still be listed (for example, historical reports).
