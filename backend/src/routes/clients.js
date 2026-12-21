@@ -203,7 +203,7 @@ router.delete('/', (req, res) => {
 
       res.json({
         message: 'All active clients archived successfully',
-        archivedCount: this.changes
+        removedCount: this.changes
       });
     }
   );
